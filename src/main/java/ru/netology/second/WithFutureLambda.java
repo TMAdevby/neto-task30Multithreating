@@ -1,20 +1,23 @@
 package ru.netology.second;
 
 import java.util.*;
+import java.util.concurrent.*;
 
-public class WithFuture {
-    public static void main(String[] args) throws InterruptedException {
+public class WithFutureLambda {
+    public static void main(String[] args) throws InterruptedException, ExecutionException {
         String[] texts = new String[25];
         for (int i = 0; i < texts.length; i++) {
             texts[i] = generateText("aab", 30_000);
         }
 
-        List<Thread> threads = new ArrayList<>();
+        ExecutorService executor = Executors.newFixedThreadPool(6);
+        List<Future<Result>> futures = new ArrayList<>();
 
-        long startTs = System.currentTimeMillis(); // start time
-        for (int a = 0; a < texts.length; a++) {
-            String currentText = texts[a];
-            Thread thread = new Thread(() -> {
+        long startTs = System.currentTimeMillis();
+
+        for (String text : texts) {
+            final String currentText = text;
+            Future<Result> future = executor.submit(() -> {
                 int maxSize = 0;
                 for (int i = 0; i < currentText.length(); i++) {
                     for (int j = 0; j < currentText.length(); j++) {
@@ -34,15 +37,23 @@ public class WithFuture {
                     }
                 }
                 System.out.println(currentText.substring(0, 100) + " -> " + maxSize);
+                return new Result(currentText, maxSize);
             });
-            threads.add(thread);
-            thread.start();
+            futures.add(future);
         }
-        for(Thread thread : threads) {
-            thread.join();
+
+        List<Result> results = new ArrayList<>();
+        for (Future<Result> future : futures) {
+            results.add(future.get());
         }
-        long endTs = System.currentTimeMillis(); // end time
+
+        executor.shutdown();
+
+        Result best = Collections.max(results, Comparator.comparingInt(r -> r.maxSize));
+
+        long endTs = System.currentTimeMillis();
         System.out.println("Time: " + (endTs - startTs) + "ms");
+        System.out.println("Global max: " + best.maxSize);
 
     }
 
@@ -53,5 +64,15 @@ public class WithFuture {
             text.append(letters.charAt(random.nextInt(letters.length())));
         }
         return text.toString();
+    }
+}
+
+class Result {
+    final String text;
+    final int maxSize;
+
+    Result(String text, int maxSize) {
+        this.text = text;
+        this.maxSize = maxSize;
     }
 }
